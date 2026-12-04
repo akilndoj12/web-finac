@@ -1,0 +1,205 @@
+// Web Ekonomy - skema e databazës
+// Kontabiliteti mbështetet te regjistrimi i dyfishtë: çdo veprim krijon
+// një JournalEntry (regjistrim në ditar) me rreshta Debi/Kredi të balancuar.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum AccountType {
+  AKTIV
+  DETYRIM
+  KAPITAL
+  TE_ARDHURA
+  SHPENZIME
+}
+
+enum PartnerType {
+  KLIENT
+  FURNITOR
+  TE_DY
+}
+
+enum ItemType {
+  MALL
+  SHERBIM
+}
+
+enum InvoiceType {
+  SHITJE
+  BLERJE
+}
+
+enum DocStatus {
+  DRAFT
+  POSTUAR
+}
+
+enum PaymentDirection {
+  ARKETIM // para që hyjnë
+  PAGESE // para që dalin
+}
+
+enum PaymentMethod {
+  ARKE
+  BANKE
+}
+
+// Të dhënat e firmës që përdor programin (një rresht i vetëm, id = 1)
+model Company {
+  id          Int     @id @default(1)
+  name        String
+  nipt        String?
+  address     String?
+  phone       String?
+  email       String?
+  bankAccount String?
+}
+
+// Plani kontabël
+model Account {
+  id    Int           @id @default(autoincrement())
+  code  String        @unique
+  name  String
+  type  AccountType
+  lines JournalLine[]
+  payments Payment[]
+}
+
+// Klientët dhe furnitorët
+model Partner {
+  id        Int           @id @default(autoincrement())
+  name      String
+  nipt      String?
+  address   String?
+  phone     String?
+  email     String?
+  type      PartnerType   @default(KLIENT)
+  createdAt DateTime      @default(now())
+  invoices  Invoice[]
+  payments  Payment[]
+  lines     JournalLine[]
+}
+
+// Artikujt (mallra dhe shërbime)
+model Item {
+  id            Int             @id @default(autoincrement())
+  code          String          @unique
+  name          String
+  unit          String          @default("copë")
+  type          ItemType        @default(MALL)
+  salePrice     Decimal         @default(0) @db.Decimal(14, 2)
+  purchasePrice Decimal         @default(0) @db.Decimal(14, 2)
+  vatRate       Int             @default(20)
+  invoiceLines  InvoiceLine[]
+  movements     StockMovement[]
+}
+
+// Faturat e shitjes dhe të blerjes
+model Invoice {
+  id           Int             @id @default(autoincrement())
+  type         InvoiceType
+  number       String
+  date         DateTime
+  dueDate      DateTime?
+  partnerId    Int
+  partner      Partner         @relation(fields: [partnerId], references: [id])
+  status       DocStatus       @default(DRAFT)
+  netTotal     Decimal         @default(0) @db.Decimal(14, 2)
+  vatTotal     Decimal         @default(0) @db.Decimal(14, 2)
+  total        Decimal         @default(0) @db.Decimal(14, 2)
+  notes        String?
+  createdAt    DateTime        @default(now())
+  lines        InvoiceLine[]
+  journalEntry JournalEntry?
+  movements    StockMovement[]
+
+  @@unique([type, number])
+  @@index([date])
+}
+
+model InvoiceLine {
+  id          Int     @id @default(autoincrement())
+  invoiceId   Int
+  invoice     Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  itemId      Int?
+  item        Item?   @relation(fields: [itemId], references: [id])
+  description String
+  quantity    Decimal @db.Decimal(14, 3)
+  unitPrice   Decimal @db.Decimal(14, 2)
+  vatRate     Int
+  net         Decimal @db.Decimal(14, 2)
+  vat         Decimal @db.Decimal(14, 2)
+  total       Decimal @db.Decimal(14, 2)
+}
+
+// Arkëtime dhe pagesa me arkë ose bankë
+model Payment {
+  id               Int              @id @default(autoincrement())
+  date             DateTime
+  direction        PaymentDirection
+  method           PaymentMethod
+  partnerId        Int?
+  partner          Partner?         @relation(fields: [partnerId], references: [id])
+  counterAccountId Int?
+  counterAccount   Account?         @relation(fields: [counterAccountId], references: [id])
+  amount           Decimal          @db.Decimal(14, 2)
+  description      String
+  createdAt        DateTime         @default(now())
+  journalEntry     JournalEntry?
+
+  @@index([date])
+}
+
+// Ditari kontabël
+model JournalEntry {
+  id          Int           @id @default(autoincrement())
+  date        DateTime
+  description String
+  reference   String?
+  invoiceId   Int?          @unique
+  invoice     Invoice?      @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  paymentId   Int?          @unique
+  payment     Payment?      @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  createdAt   DateTime      @default(now())
+  lines       JournalLine[]
+
+  @@index([date])
+}
+
+model JournalLine {
+  id          Int          @id @default(autoincrement())
+  entryId     Int
+  entry       JournalEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  accountId   Int
+  account     Account      @relation(fields: [accountId], references: [id])
+  partnerId   Int?
+  partner     Partner?     @relation(fields: [partnerId], references: [id])
+  debit       Decimal      @default(0) @db.Decimal(14, 2)
+  credit      Decimal      @default(0) @db.Decimal(14, 2)
+  description String?
+
+  @@index([accountId])
+  @@index([partnerId])
+}
+
+// Lëvizjet e magazinës (+ hyrje, - dalje)
+model StockMovement {
+  id        Int      @id @default(autoincrement())
+  date      DateTime
+  itemId    Int
+  item      Item     @relation(fields: [itemId], references: [id])
+  quantity  Decimal  @db.Decimal(14, 3)
+  unitCost  Decimal  @default(0) @db.Decimal(14, 2)
+  invoiceId Int?
+  invoice   Invoice? @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  note      String?
+  createdAt DateTime @default(now())
+
+  @@index([itemId])
+}
