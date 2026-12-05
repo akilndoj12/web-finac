@@ -36,8 +36,8 @@ Program kontabiliteti dhe menaxhimi biznesi për bizneset shqiptare, në stilin 
 Të duhen **Node.js 22.18+** dhe një databazë **PostgreSQL**. Mund të përdorësh PostgreSQL lokal, ose një databazë falas në [Supabase](https://supabase.com) ose [Neon](https://neon.tech).
 
 ```bash
-git clone https://github.com/akilndoj12/web-ekonomy.git
-cd web-ekonomy
+git clone https://github.com/akilndoj12/web-finac.git
+cd web-finac
 npm install
 
 # 1. Krijo skedarin .env dhe vendos DATABASE_URL
